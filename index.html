@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>付箋</title>
+<meta name="description" content="画面に貼って使う、文字だけのシンプルな付箋アプリ。データはこの端末の中だけに保存します。">
+<meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="btn-new" class="primary" title="新しい付箋（Alt+N）">＋ 新しい付箋</button>
+  <span id="count"></span>
+  <span class="gap"></span>
+  <button id="btn-install" hidden>アプリとしてインストール</button>
+  <button id="btn-mode"></button>
+  <button id="btn-list" aria-expanded="false" aria-controls="list" title="一覧（Alt+L）">一覧</button>
+  <button id="btn-settings">設定</button>
+</header>
+
+<div id="blocked" role="alert" hidden>
+  <p><b id="blocked-count"></b>ブラウザがポップアップを止めています。窓の上の端（アドレスバーかタイトルバー）に出るアイコンから「常に許可」を選ぶと、次からまとめて開きます。</p>
+  <button id="blocked-open">もう一度開く</button>
+</div>
+
+<div id="stage">
+  <main id="board" aria-label="付箋を貼る場所">
+    <p id="empty" hidden>何もない所をダブルクリックするか、「＋ 新しい付箋」で貼れます</p>
+  </main>
+  <aside id="list" aria-label="付箋の一覧" hidden>
+    <div class="list-head">
+      <input id="search" type="search" placeholder="文字で探す" aria-label="文字で探す" autocomplete="off">
+      <button id="list-close" class="icon" aria-label="一覧を閉じる" title="閉じる（Esc）">×</button>
+    </div>
+    <div class="filters" role="group" aria-label="表示する付箋">
+      <button data-filter="all" aria-pressed="true">すべて</button>
+      <button data-filter="board" aria-pressed="false">貼付中</button>
+      <button data-filter="peeled" aria-pressed="false">剥がした</button>
+    </div>
+    <div id="cards"></div>
+    <div class="list-foot"><button id="btn-open-all">すべての付箋を開く</button><button id="btn-export">表示中をまとめてtxt保存</button></div>
+  </aside>
+</div>
+
+<div id="menu" role="dialog" aria-label="付箋のメニュー" hidden>
+  <div id="menu-colors" role="group" aria-label="色"></div>
+  <div class="menu-size"><span>文字サイズ</span>
+    <button data-act="smaller" class="icon" aria-label="小さく" title="Ctrl + −">−</button>
+    <output id="menu-size"></output>
+    <button data-act="larger" class="icon" aria-label="大きく" title="Ctrl + ＋">＋</button>
+    <button data-act="reset" title="Ctrl + 0">標準</button></div>
+  <button data-act="save" class="row">txtとして保存<kbd>Ctrl+S</kbd></button>
+  <button data-act="peel" class="row">剥がす（一覧に残ります）</button>
+</div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">設定</h2>
+  <label for="font">フォント</label>
+  <select id="font"></select>
+  <button id="font-load" hidden>PCの全フォントを読み込む</button>
+  <label for="font-name">フォント名を直接入力</label>
+  <div class="inline"><input id="font-name" autocomplete="off" spellcheck="false" maxlength="100" placeholder="例：Consolas"><button id="font-apply">適用</button></div>
+  <label for="size">標準の文字サイズ（px）</label>
+  <input id="size" type="number">
+  <div id="preview">あいうえお 漢字 ABC abc
+0123456789 Il1 O0 {}[]</div>
+  <div id="screens" hidden><button id="btn-screens">別のモニターの位置にも戻す</button>
+    <p class="hint">窓で表示する時に使います。ブラウザから許可を求められます。</p></div>
+  <p class="hint" id="limits"></p>
+  <div class="actions"><button id="settings-close" class="primary">閉じる</button></div>
+</dialog>
+
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+<script src="windows.js"></script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+'use strict';
+/* 付箋1枚を1つの窓で開く仕組み。app.js の後に読み込む。
+ * - 一覧の窓：index.html　付箋の窓：index.html?note=<id>
+ * - 開いている付箋の窓は、自分の名前の Web Locks を持ち続ける。これで二重に開くのを防ぐ
+ * - 窓の名前・ロックの名前も同じドメインの他アプリと共有なので 'fusen.' で始める */
+const lockName = id => NOTE + id;
+const handles = new Map();   // この画面から開いた窓
+
+async function openIds() {
+  /* 開いた直後の窓はまだロックを取っていないので、この画面から開いた窓も数える */
+  const ids = new Set([...handles].filter(([, w]) => !w.closed).map(([id]) => id));
+  try {
+    for (const l of (await navigator.locks.query()).held) if (l.name.startsWith(NOTE)) ids.add(l.name.slice(NOTE.length));
+  } catch { /* ファイルを直接開いた時などは使えないことがある */ }
+  return ids;
+}
+/* 窓の位置と大きさ。まだ窓で開いたことがない付箋は、ボードでの位置を画面の位置に読み替える */
+function winRect(n) {
+  const sx = screen.availLeft || 0, sy = screen.availTop || 0;
+  return n.win || { x: Math.round(sx + 40 + clamp(n.x, 0, Math.max(0, screen.availWidth - n.w - 80))), y: Math.round(sy + 40 + clamp(n.y, 0, Math.max(0, screen.availHeight - n.h - 100))), w: Math.round(n.w), h: Math.round(n.h) };
+}
+function popup(n) {
+  const r = winRect(n);
+  const w = window.open('index.html?note=' + encodeURIComponent(n.id), lockName(n.id), `popup,left=${r.x},top=${r.y},width=${r.w},height=${r.h}`);
+  if (w) handles.set(n.id, w);
+  return w;
+}
+/* 1枚を開く。もう開いていれば前面に出す。前面に出せない時は開き直す（古い方は自分で閉じる） */
+async function openNote(id) {
+  const n = notes.get(id); if (!n || n.peeled) return;
+  const w = handles.get(id);
+  if (w && !w.closed) return w.focus();
+  if (popup(n)) checkUnopened(); else showUnopened();
+}
+/* 貼ってある付箋のうち、開いていないものをすべて開く。ポップアップの許可がないと途中で止まる */
+async function openAll() {
+  const opened = await openIds();
+  for (const n of onBoard().sort((a, b) => a.z - b.z || a.created - b.created)) {
+    if (!opened.has(n.id) && !popup(n)) return showUnopened();
+  }
+  $('blocked').hidden = true;
+}
+async function showUnopened() {
+  const opened = await openIds(), rest = onBoard().filter(n => !opened.has(n.id)).length;
+  $('blocked').hidden = !rest || !windowMode();
+  $('blocked-count').textContent = `${rest}枚の付箋を開けていません。`;
+}
+/* 開いた窓がロックを取るまで少し待ってから、案内の枚数を数え直す */
+function checkUnopened() { if (!$('blocked').hidden) setTimeout(() => { if (!$('blocked').hidden) showUnopened(); }, 1500); }
+
+function openMain() {
+  /* 付箋から付箋を作った時は、開いた元をたどって一覧の窓を探す */
+  try {
+    let o = window.opener;
+    while (o && !o.closed && new URL(o.location.href).searchParams.has('note')) o = o.opener;
+    if (o && !o.closed) return o.focus();
+  } catch { /* 別のページに移っている */ }
+  if (!window.open('index.html', PREFIX + 'main', 'popup,width=640,height=600')) toast('一覧の窓を開けませんでした。ポップアップを許可してください', { error: true });
+}
+function closeSelf(msg) {
+  closing = true;
+  window.close();
+  setTimeout(() => { document.body.replaceChildren(el('p', 'none', msg + '。この窓は閉じてください。')); }, 300);
+}
+
+/* ---------- 付箋の窓の中 ---------- */
+let closing = false;
+function startNoteWindow() {
+  const n = notes.get(SINGLE);
+  if (!n || n.peeled) return closeSelf('この付箋は剥がされています');
+  if (!windowMode()) return closeSelf('ボード表示に切り替えられています');
+  renderAll();
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.remove());
+  const m = el('meta'); m.name = 'theme-color'; document.head.append(m);
+  paintWindow();
+  /* 同じ付箋の窓が別にあれば、新しい方を残して古い方を閉じる */
+  navigator.locks?.request(lockName(SINGLE), { steal: true }, () => new Promise(() => {})).catch(e => { if (e.name === 'AbortError') closeSelf('この付箋は別の窓で開いています'); });
+  els.get(SINGLE).querySelector('textarea').focus();
+  trackWindow(winRect(n));
+}
+/* 付箋の色をタイトルバーに、1行目を窓の名前にする */
+function paintWindow() {
+  const n = notes.get(SINGLE), e = els.get(SINGLE); if (!n || !e) return;
+  document.title = n.text.trim().split('\n')[0].slice(0, 40) || '付箋';
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = getComputedStyle(e).getPropertyValue('--head').trim();
+}
+/* 窓の移動を知らせるイベントはないので、定期的に位置を見る。
+ * 開いた直後の位置を基準にし、そこから動いた時だけ保存する（開くたびに少しずつずれたり、
+ * モニターを外している間に元の位置を忘れたりしないように） */
+function trackWindow(want) {
+  const read = () => ({ x: Math.round(screenX), y: Math.round(screenY), w: innerWidth, h: innerHeight });
+  const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+  let base = null;
+  const check = () => {
+    const n = notes.get(SINGLE), now = read();
+    if (!base || !n || closing || now.x <= -30000 || now.w < 50 || now.h < 50) return;   // 最小化中など
+    if (outerWidth >= screen.availWidth && outerHeight >= screen.availHeight) return;      // 最大化中
+    if (same(base, now)) return;
+    /* 動かしただけ・大きさを変えただけの時は、もう片方の保存済みの値を変えない */
+    const old = n.win || base, moved = now.x !== base.x || now.y !== base.y, sized = now.w !== base.w || now.h !== base.h;
+    n.win = { x: moved ? now.x : old.x, y: moved ? now.y : old.y, w: sized ? now.w : old.w, h: sized ? now.h : old.h };
+    base = now; save(n);
+  };
+  setTimeout(() => {
+    /* 枠の分だけ小さく開かれた時は、保存した大きさに合わせる */
+    if (innerWidth !== want.w || innerHeight !== want.h) window.resizeBy(want.w - innerWidth, want.h - innerHeight);
+    setTimeout(() => { base = read(); setInterval(check, 500); }, 400);
+  }, 200);
+  window.addEventListener('pagehide', check);
+}
+
+/* ---------- 表示の切り替え ---------- */
+function applyMode() {
+  const win = windowMode();
+  document.body.classList.toggle('win', win);
+  $('btn-mode').textContent = win ? 'ボード表示にする' : '窓で表示する';
+  $('btn-mode').title = win ? '付箋の窓を閉じて、1つの画面にまとめて表示します' : '付箋を1枚ずつ別の窓で表示します';
+  listEl.hidden = !win;
+  $('btn-list').setAttribute('aria-expanded', win);
+  if (!win) $('blocked').hidden = true;
+  closeMenu(); deactivate(); renderAll();
+}
+$('btn-mode').onclick = () => {
+  settings.mode = windowMode() ? 'board' : 'window';
+  saveSettings(); applyMode();
+  if (windowMode()) openAll();
+};
+$('btn-mode').hidden = PHONE;
+$('btn-open-all').onclick = openAll;
+$('blocked-open').onclick = openAll;
+$('screens').hidden = !('getScreenDetails' in window);
+$('btn-screens').onclick = async () => {
+  try { await window.getScreenDetails(); toast('許可されました。次から別のモニターの位置にも戻します'); }
+  catch { toast('許可されませんでした', { error: true }); }
+};
+
+if (SINGLE) startNoteWindow();
+else { applyMode(); if (windowMode()) openAll(); }
