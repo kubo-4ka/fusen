@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const board = $('board'), listEl = $('list'), menu = $('menu'), dialog = $('settings');
 const notes = new Map();   // id → 付箋
 const els = new Map();     // id → 貼ってある付箋の要素
-let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', colorMode: 'last', fixed: 'yellow', seq: 0, custom: [], onClose: 'ask', startList: true, mode: 'window' };
+let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', colorMode: 'last', fixed: 'yellow', seq: 0, custom: [], onClose: 'ask', startList: true, kind: 'memo', mode: 'window' };
 const windowMode = () => !PHONE && settings.mode === 'window';
 let activeId = null, menuId = null, filter = 'all';
 const openCards = new Set();
@@ -107,7 +107,7 @@ function parseNote(id, raw) {
   if (!o || typeof o !== 'object' || typeof o.text !== 'string') return null;
   const now = Date.now();
   return {
-    id, text: o.text, color: isColor(o.color) ? o.color : 'yellow',
+    id, text: o.text, kind: o.kind === 'list' ? 'list' : 'memo', done: Array.isArray(o.done) ? o.done.filter(i => Number.isInteger(i) && i >= 0) : [], color: isColor(o.color) ? o.color : 'yellow',
     x: num(o.x, 20), y: num(o.y, 20), w: Math.max(MIN_W, num(o.w, DEF_W)), h: Math.max(MIN_H, num(o.h, DEF_H)), z: num(o.z, 1),
     fs: o.fs ? clamp(num(o.fs, FS_DEFAULT), FS_MIN, FS_MAX) : null, peeled: num(o.peeled, 0), win: parseWin(o.win), created: num(o.created, now), updated: num(o.updated, now)
   };
@@ -123,7 +123,7 @@ function parseSettings(raw) {
     size: clamp(num(o.size, FS_DEFAULT), FS_MIN, FS_MAX), color: isColor(o.color) ? o.color : 'yellow',
     colorMode: ['order', 'random', 'fixed'].includes(o.colorMode) ? o.colorMode : 'last', fixed: isColor(o.fixed) ? o.fixed : 'yellow',
     seq: Number.isInteger(o.seq) && o.seq >= 0 ? o.seq : 0, custom: Array.isArray(o.custom) ? o.custom.filter(c => isColor(c) && c[0] === '#').slice(0, 7) : [],
-    onClose: ['keep', 'close'].includes(o.onClose) ? o.onClose : 'ask', startList: o.startList !== false,
+    onClose: ['keep', 'close'].includes(o.onClose) ? o.onClose : 'ask', startList: o.startList !== false, kind: o.kind === 'list' ? 'list' : 'memo',
     mode: o.mode === 'board' ? 'board' : 'window'
   };
 }
@@ -178,7 +178,7 @@ function build(n) {
     const s = /^insertFrom(Paste|Drop)/.test(ev.inputType) && (ev.data ?? ev.dataTransfer?.getData('text/plain'));
     if (s && ta.value.length - (ta.selectionEnd - ta.selectionStart) + s.replace(/\r\n/g, '\n').length > MAX_CHARS) toast(`1枚に書けるのは${MAX_CHARS}文字までです。入りきらない分は貼り付けていません`, { error: true });
   });
-  ta.addEventListener('input', () => { const m = notes.get(n.id); m.text = ta.value; m.updated = Date.now(); save(m); renderList(); if (SINGLE) paintWindow(); });
+  ta.addEventListener('input', () => { const m = notes.get(n.id); setText(m, ta.value); drawLines(m); renderList(); if (SINGLE) paintWindow(); });
   e.addEventListener('focusin', () => activate(n.id));
   e.addEventListener('pointerdown', () => activate(n.id));
   grip.addEventListener('pointerdown', ev => drag(ev, n.id, grip, (s, dx, dy) => ({ x: s.x + dx, y: s.y + dy })));
@@ -192,7 +192,9 @@ function build(n) {
     Object.assign(m, s, ev.shiftKey ? { w: Math.max(MIN_W, s.w + d[0]), h: Math.max(MIN_H, s.h + d[1]) } : { x: s.x + d[0], y: s.y + d[1] });
     Object.assign(m, shown(m)); place(m); save(m);
   });
-  e.append(head, ta, sizer);
+  const body = el('div', 'note-body'), lines = el('div', 'lines');
+  body.append(ta, lines); bindLines(n.id, ta, lines);
+  e.append(head, body, sizer);
   els.set(n.id, e);
   board.append(e);
 }
@@ -234,7 +236,8 @@ function renderNote(id) {
   const e = els.get(id), ta = e.querySelector('textarea');
   paint(e, activeId === id ? 'note active' : 'note', n.color);
   if (ta.value !== n.text) ta.value = n.text;
-  ta.style.fontSize = n.fs ? n.fs + 'px' : '';
+  ta.parentElement.style.fontSize = n.fs ? n.fs + 'px' : '';
+  drawLines(n);
   if (SINGLE) paintWindow();
   place(n);
 }
@@ -297,7 +300,7 @@ function create({ near, x, y } = {}) {
   if (boardFull()) return;
   const now = Date.now(), base = near && shown(near);
   const p = x != null ? shown({ x, y, w: DEF_W, h: DEF_H }) : freeSpot(base ? base.x + 28 : 24, base ? base.y + 28 : 24);
-  const n = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), text: '', color: nextColor(near), x: p.x, y: p.y, w: DEF_W, h: DEF_H, z: 0, fs: null, peeled: 0, win: null, created: now, updated: now };
+  const n = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), text: '', kind: settings.kind, done: [], color: nextColor(near), x: p.x, y: p.y, w: DEF_W, h: DEF_H, z: 0, fs: null, peeled: 0, win: null, created: now, updated: now };
   if (SINGLE) n.win = { x: Math.round(screenX) + 32, y: Math.round(screenY) + 32, w: DEF_W, h: DEF_H };
   notes.set(n.id, n); save(n);
   refresh(n.id);
@@ -349,6 +352,7 @@ function setSize(v) { settings.size = clamp(Math.round(v), FS_MIN, FS_MAX); save
 function openMenu(id, anchor) {
   const n = notes.get(id); menuId = id;
   swatches($('menu-colors'), n.color, (c, done) => { setColor(id, c, done); if (done) { closeMenu(); focusNote(id); } });
+  for (const b of menu.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === n.kind);
   $('menu-size').textContent = sizeOf(n);
   menu.hidden = false;
   const a = anchor.getBoundingClientRect();
@@ -358,7 +362,8 @@ function openMenu(id, anchor) {
 }
 function closeMenu() { menu.hidden = true; menuId = null; }
 menu.addEventListener('click', e => {
-  const act = e.target.closest('[data-act]')?.dataset.act, id = menuId;
+  const act = e.target.closest('[data-act]')?.dataset.act, kind = e.target.closest('[data-kind]')?.dataset.kind, id = menuId;
+  if (kind) { setKind(id, kind); closeMenu(); focusNote(id); }
   if (act === 'smaller') zoom(-1, id);
   else if (act === 'larger') zoom(1, id);
   else if (act === 'reset') zoom(0, id);
@@ -383,7 +388,7 @@ function renderList() {
   $('cards').replaceChildren(...all.map(n => {
     const c = el('article'), acts = el('div', 'card-acts');
     const act = (label, fn) => { const b = el('button', '', label); b.onclick = fn; acts.append(b); return b; };
-    const text = el('div', 'card-text', n.text || '（空の付箋）');
+    const text = cardText(n);
     paint(c, openCards.has(n.id) ? 'card open' : 'card', n.color);
     c.dataset.id = n.id;
     c.append(text, el('div', 'card-meta', n.peeled ? `${fmt(n.peeled)} に剥がした` : `貼付中・${fmt(n.updated)} 更新`), acts);
@@ -430,13 +435,13 @@ function saveOne(id) {
   const n = notes.get(id); if (!n) return;
   if (!n.text.trim()) return toast('何も書かれていないため、保存しませんでした');
   const title = [...n.text.trim().split('\n')[0].replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim()].slice(0, 30).join('').replace(/[. ]+$/, '');
-  download(`付箋_${title || '無題'}_${fileStamp()}.txt`, n.text);
+  download(`付箋_${title || '無題'}_${fileStamp()}.txt`, toTxt(n));
 }
 function saveListed() {
   const all = listed().filter(n => n.text.trim());
   if (!all.length) return toast('保存する内容がありません');
   download(`付箋_${all.length}枚_${fileStamp()}.txt`, all.map((n, i) =>
-    `==== ${i + 1}/${all.length} ${n.peeled ? `剥がした付箋（${fmt(n.peeled)}）` : `貼付中（${fmt(n.updated)} 更新）`} ====\n${n.text}\n`).join('\n'));
+    `==== ${i + 1}/${all.length} ${n.peeled ? `剥がした付箋（${fmt(n.peeled)}）` : `貼付中（${fmt(n.updated)} 更新）`} ====\n${toTxt(n)}\n`).join('\n'));
 }
 
 /* ---------- 設定 ---------- */
@@ -474,13 +479,14 @@ Object.assign($('size'), { min: FS_MIN, max: FS_MAX });
 $('size').onchange = e => setSize(Number(e.target.value) || FS_DEFAULT);
 $('limits').textContent = `貼れるのは${MAX_BOARD}枚、剥がした付箋は${MAX_PEELED}枚、1枚${MAX_CHARS}文字までです。内容はこのブラウザの中だけに保存し、外部には送りません。閲覧データを消すと付箋も消えます。`;
 $('btn-settings').onclick = () => { closeMenu(); fillFonts(); $('size').value = settings.size; showColorMode();
-  $('on-close').value = settings.onClose; $('start-list').checked = settings.startList;
+  $('on-close').value = settings.onClose; $('start-list').checked = settings.startList; $('new-kind').value = settings.kind;
   dialog.showModal(); };
 function showColorMode() {
   $('color-mode').value = settings.colorMode;
   $('fixed-color').hidden = settings.colorMode !== 'fixed';
   swatches($('fixed-color'), settings.fixed, (c, done) => { settings.fixed = c; if (done) { saveSettings(); showColorMode(); } });
 }
+$('new-kind').onchange = e => { settings.kind = e.target.value; saveSettings(); };
 $('on-close').onchange = e => { settings.onClose = e.target.value; saveSettings(); };
 $('start-list').onchange = e => { settings.startList = e.target.checked; saveSettings(); };
 $('color-mode').onchange = e => { settings.colorMode = e.target.value; settings.seq = 0; saveSettings(); showColorMode(); };

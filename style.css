@@ -44,8 +44,20 @@ input, select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 
 .note.active button, .note:hover button, .note-head button:focus-visible { opacity: 1; }
 .note-head button:hover { background: #0002; }
 .note :focus-visible { outline-color: currentColor; outline-offset: -2px; }
-.note textarea { flex: 1; min-height: 0; width: 100%; padding: 8px 10px 12px; border: 0; outline: 0; resize: none; background: none; color: inherit; font-family: var(--font); font-size: var(--size); line-height: 1.4; tab-size: 4; }
+.note-body { flex: 1; min-height: 0; position: relative; font-family: var(--font); font-size: var(--size); line-height: 1.4; }
+.note textarea { display: block; width: 100%; height: 100%; padding: 8px 10px 12px; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; tab-size: 4; }
 .note textarea:focus-visible { outline: 0; }
+/* リスト：入力欄と .lines は、文字の位置が1画素もずれないように同じ余白・折り返しにする */
+.lines { display: none; }
+.list .lines { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.note .list textarea, .list .lines { padding: 8px 10px 12px calc(16px + 1.15em); scrollbar-gutter: stable; white-space: pre-wrap; overflow-wrap: break-word; tab-size: 4; }
+.note .list textarea { color: transparent; caret-color: var(--ink, #1b1b1b); }
+.list ::selection { background: #3a8ee066; }
+.line { position: relative; min-height: 1.4em; }
+.line input { position: absolute; left: calc(-6px - 1.15em); top: calc(0.7em - 0.525em); width: 1.05em; height: 1.05em; margin: 0; padding: 0; font-size: 1em; accent-color: #4a6b8a; color-scheme: light; cursor: pointer; pointer-events: auto; }
+.done span { text-decoration: line-through; opacity: .5; }
+.note .composing.list textarea { color: inherit; }
+.composing .line span { visibility: hidden; }
 .sizer { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; }
 .sizer::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; opacity: .35; }
 @media (hover: none) { .note-head button { opacity: 1; } .note-head { height: 36px; } .sizer { width: 28px; height: 28px; } }
@@ -86,9 +98,18 @@ body:not(.win) :is(#btn-open-all, #btn-close-all) { display: none; }
 .single .note-head button { opacity: 1; }
 .single .note-head button:last-child { width: auto; padding: 0 10px; font-size: 13px; }
 .single .grip { cursor: default; }
+/* 標準の大きさの窓に、スクロールなしで収める。「剥がす」は上の帯にあるので省く */
+.single #menu [data-act=peel] { display: none; }
+.single #menu .swatch { height: 28px; }
+.single #menu button.icon { width: 28px; height: 28px; }
 
 #menu { position: fixed; z-index: 5; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; width: 270px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px #0005; }
 .palette { margin-bottom: 6px; }
+.kinds { display: flex; margin-bottom: 6px; }
+.kinds button { flex: 1; padding: 4px; border-radius: 0; }
+.kinds button:first-child { border-radius: 4px 0 0 4px; }
+.kinds button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+.kinds [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .swatches { display: flex; }
 .swatch { flex: 0 0 calc(100% / 7); height: 34px; padding: 0; border: 0; border-radius: 0; background: var(--head); color: var(--ink, #1b1b1b); }
 .swatches:nth-child(2) .swatch { background: var(--body); }
@@ -97,7 +118,7 @@ body:not(.win) :is(#btn-open-all, #btn-close-all) { display: none; }
 .any input { width: 44px; height: 26px; padding: 2px; cursor: pointer; }
 #fixed-color { margin-top: 6px; }
 .menu-size { display: flex; align-items: center; gap: 4px; padding: 2px 6px 6px; }
-.menu-size span { flex: 1; }
+.menu-size span { flex: 1; white-space: nowrap; }
 .menu-size output { min-width: 2.2em; text-align: center; }
 .menu-size button:not(.icon) { padding: 4px 6px; }
 #menu .row { display: flex; justify-content: space-between; width: 100%; border: 0; background: none; text-align: left; padding: 7px 6px; }

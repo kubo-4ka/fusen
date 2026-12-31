@@ -50,6 +50,7 @@
 </div>
 
 <div id="menu" role="dialog" aria-label="付箋のメニュー" hidden>
+  <div class="kinds" role="group" aria-label="形式"><button data-kind="memo">メモ</button><button data-kind="list">リスト</button></div>
   <div id="menu-colors" class="palette" role="group" aria-label="色"></div>
   <div class="menu-size"><span>文字サイズ</span>
     <button data-act="smaller" class="icon" aria-label="小さく" title="Ctrl + −">−</button>
@@ -71,6 +72,8 @@
   <input id="size" type="number">
   <div id="preview">あいうえお 漢字 ABC abc
 0123456789 Il1 O0 {}[]</div>
+  <label for="new-kind">新しい付箋の形式</label>
+  <select id="new-kind"><option value="memo">メモ</option><option value="list">リスト（チェックボックス付き）</option></select>
   <label for="color-mode">新しい付箋の色</label>
   <select id="color-mode"><option value="last">直前と同じ色</option><option value="order">順番（7色をくり返す）</option><option value="random">ランダム</option><option value="fixed">いつも決めた色</option></select>
   <div id="fixed-color" class="palette" role="group" aria-label="決めた色" hidden></div>
@@ -125,6 +128,7 @@
 
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
+<script src="checklist.js"></script>
 <script src="windows.js"></script>
 <script src="arrange.js"></script>
 <script src="colors.js"></script>
