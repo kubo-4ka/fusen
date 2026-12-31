@@ -15,10 +15,11 @@
 </head>
 <body>
 <header id="bar">
-  <button id="btn-new" class="primary" title="新しい付箋（Alt+N）">＋ 新しい付箋</button>
+  <button id="btn-new" class="primary" title="新しい付箋（Alt+N。アプリの窓では Ctrl+N も可）">＋ 新しい付箋</button>
   <span id="count"></span>
   <span class="gap"></span>
   <button id="btn-install" hidden>アプリとしてインストール</button>
+  <button id="btn-arrange">整列</button>
   <button id="btn-mode"></button>
   <button id="btn-list" aria-expanded="false" aria-controls="list" title="一覧（Alt+L）">一覧</button>
   <button id="btn-settings">設定</button>
@@ -49,7 +50,7 @@
 </div>
 
 <div id="menu" role="dialog" aria-label="付箋のメニュー" hidden>
-  <div id="menu-colors" role="group" aria-label="色"></div>
+  <div id="menu-colors" class="palette" role="group" aria-label="色"></div>
   <div class="menu-size"><span>文字サイズ</span>
     <button data-act="smaller" class="icon" aria-label="小さく" title="Ctrl + −">−</button>
     <output id="menu-size"></output>
@@ -70,14 +71,44 @@
   <input id="size" type="number">
   <div id="preview">あいうえお 漢字 ABC abc
 0123456789 Il1 O0 {}[]</div>
+  <label for="color-mode">新しい付箋の色</label>
+  <select id="color-mode"><option value="last">直前と同じ色</option><option value="order">順番（7色をくり返す）</option><option value="random">ランダム</option><option value="fixed">いつも決めた色</option></select>
+  <div id="fixed-color" class="palette" role="group" aria-label="決めた色" hidden></div>
   <div id="screens" hidden><button id="btn-screens">別のモニターの位置にも戻す</button>
     <p class="hint">窓で表示する時に使います。ブラウザから許可を求められます。</p></div>
   <p class="hint" id="limits"></p>
   <div class="actions"><button id="settings-close" class="primary">閉じる</button></div>
 </dialog>
 
+<dialog id="arrange" aria-labelledby="arr-title">
+  <h2 id="arr-title">付箋の整列</h2>
+  <div class="arr">
+    <section>
+      <h3>対象の付箋</h3>
+      <div id="arr-colors" role="group" aria-label="色ごとに選ぶ"></div>
+      <div class="inline"><button id="arr-all">すべて選ぶ</button><button id="arr-none">すべて外す</button></div>
+      <div id="arr-notes"></div>
+    </section>
+    <section>
+      <h3>並べ方</h3>
+      <label class="radio"><input type="radio" name="arr-method" value="cascade">左上から右下へ重ねる</label>
+      <label class="radio"><input type="radio" name="arr-method" value="tile">画面に敷き詰める</label>
+      <label class="radio"><input type="radio" name="arr-method" value="grid">マス目の好きな場所に並べる</label>
+      <label class="radio"><input type="checkbox" id="arr-same">大きさを標準にそろえる</label>
+      <div id="arr-grid" hidden>横 <input id="arr-cols" type="number" min="1" max="8" aria-label="横の数"> × 縦 <input id="arr-rows" type="number" min="1" max="8" aria-label="縦の数">
+        <p class="hint">下の見本をドラッグして、並べる場所を選びます。</p></div>
+      <div id="arr-box"></div>
+      <label for="arr-order">順番</label>
+      <select id="arr-order"><option value="pos">今の位置（上から）</option><option value="color">色順</option><option value="new">新しい順</option><option value="old">古い順</option></select>
+      <p class="hint" id="arr-where"></p>
+    </section>
+  </div>
+  <div class="actions"><button id="arr-undo">前の整列を元に戻す</button> <button id="arr-close">閉じる</button> <button id="arr-go" class="primary"></button></div>
+</dialog>
+
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 <script src="windows.js"></script>
+<script src="arrange.js"></script>
 </body>
 </html>

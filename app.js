@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const board = $('board'), listEl = $('list'), menu = $('menu'), dialog = $('settings');
 const notes = new Map();   // id → 付箋
 const els = new Map();     // id → 貼ってある付箋の要素
-let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', mode: 'window' };
+let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', colorMode: 'last', fixed: 'yellow', seq: 0, custom: [], mode: 'window' };
 const windowMode = () => !PHONE && settings.mode === 'window';
 let activeId = null, menuId = null, filter = 'all';
 const openCards = new Set();
@@ -34,6 +34,53 @@ const peeled = () => [...notes.values()].filter(n => n.peeled);
 const visible = n => !n.peeled && (SINGLE ? n.id === SINGLE : !windowMode());
 const sizeOf = n => n.fs || settings.size;
 
+/* 色は、用意した7色の名前か、自由に選んだ '#rrggbb' */
+const isColor = c => typeof c === 'string' && (Object.hasOwn(COLORS, c) || /^#[0-9a-f]{6}$/.test(c));
+const colorName = c => COLORS[c] || c;
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+function paint(e, cls, c) {
+  const own = Object.hasOwn(COLORS, c);
+  e.className = own ? `${cls} c-${c}`.trim() : cls;
+  const v = own ? [0, 0, 0] : rgb(c), dark = 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] < 140;
+  const set = (k, x) => own ? e.style.removeProperty(k) : e.style.setProperty(k, x);
+  set('--body', c); set('--head', `rgb(${v.map(x => Math.round(x * (dark ? 0.78 : 0.9))).join(' ')})`); set('--ink', dark ? '#fff' : '#1b1b1b');
+}
+/* 色順：用意した7色の順、その後ろに自由な色を色相の順 */
+function colorRank(c) {
+  const i = Object.keys(COLORS).indexOf(c); if (i >= 0) return [i, 0];
+  const [r, g, b] = rgb(c), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  return [99, !d ? 360 + mx : 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4)];
+}
+/* 新しい付箋の色 */
+function nextColor(near) {
+  const keys = Object.keys(COLORS), last = [...notes.values()].sort((a, b) => b.created - a.created)[0]?.color;
+  if (settings.colorMode === 'fixed') return settings.fixed;
+  if (settings.colorMode === 'random') { const k = keys.filter(c => c !== last); return k[Math.floor(Math.random() * k.length)]; }
+  if (settings.colorMode === 'order') { const c = keys[settings.seq % keys.length]; settings.seq = (settings.seq + 1) % keys.length; saveSettings(); return c; }
+  return near ? near.color : settings.color;
+}
+/* 色の見本のボタンを並べる。最後は自由に選べるカラーパレット */
+function swatches(box, current, pick) {
+  const button = c => {
+    const b = el('button', '', c === current ? '✓' : ''); paint(b, 'swatch', c);
+    b.title = colorName(c); b.setAttribute('aria-label', colorName(c)); b.setAttribute('aria-pressed', c === current);
+    b.onclick = () => pick(c, true);
+    return b;
+  };
+  const any = el('label', 'any', '好きな色…'), input = el('input');
+  input.type = 'color';
+  input.value = current.startsWith('#') ? current : { yellow: '#fff7d1', green: '#e4f9e0', pink: '#ffe4f1', purple: '#f2e6ff', blue: '#e2f1ff', gray: '#f3f2f1', charcoal: '#595959' }[current];
+  input.oninput = () => pick(input.value, false);
+  input.onchange = () => {
+    settings.custom = [input.value, ...settings.custom.filter(c => c !== input.value)].slice(0, 7);
+    pick(input.value, true);
+  };
+  any.prepend(input);
+  const row = (...x) => { const r = el('div', 'swatches'); r.append(...x); return r; };
+  box.replaceChildren(row(...Object.keys(COLORS).map(button)), ...(settings.custom.length ? [row(...settings.custom.map(button))] : []), any);
+}
+const openDialog = () => document.querySelector('dialog[open]');
+
 function toast(msg, { action, run, error, key = msg } = {}) {
   for (const t of $('toasts').children) if (t.dataset.key === key) t.remove();
   const t = el('div', 'toast' + (error ? ' error' : '')), close = () => t.remove();
@@ -41,7 +88,7 @@ function toast(msg, { action, run, error, key = msg } = {}) {
   t.append(el('span', '', msg));
   if (action) { const b = el('button', '', action); b.onclick = () => { close(); run(); }; t.append(b); }
   /* 設定画面は最前面に出るため、開いている間は通知もその中に入れて見えるようにする */
-  (dialog.open ? dialog : document.body).append($('toasts'));
+  (openDialog() || document.body).append($('toasts'));
   $('toasts').append(t);
   while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   setTimeout(close, action || error ? 9000 : 4000);
@@ -60,20 +107,22 @@ function parseNote(id, raw) {
   if (!o || typeof o !== 'object' || typeof o.text !== 'string') return null;
   const now = Date.now();
   return {
-    id, text: o.text, color: Object.hasOwn(COLORS, o.color) ? o.color : 'yellow',
+    id, text: o.text, color: isColor(o.color) ? o.color : 'yellow',
     x: num(o.x, 20), y: num(o.y, 20), w: Math.max(MIN_W, num(o.w, DEF_W)), h: Math.max(MIN_H, num(o.h, DEF_H)), z: num(o.z, 1),
     fs: o.fs ? clamp(num(o.fs, FS_DEFAULT), FS_MIN, FS_MAX) : null, peeled: num(o.peeled, 0), win: parseWin(o.win), created: num(o.created, now), updated: num(o.updated, now)
   };
 }
 function parseWin(w) {
   if (!w || ![w.x, w.y, w.w, w.h].every(Number.isFinite)) return null;
-  return { x: w.x, y: w.y, w: Math.max(100, w.w), h: Math.max(80, w.h) };
+  return { x: w.x, y: w.y, w: Math.max(100, w.w), h: Math.max(80, w.h), ...(w.outer ? { outer: true } : {}) };
 }
 function parseSettings(raw) {
   let o; try { o = JSON.parse(raw) || {}; } catch { o = {}; }
   settings = {
     font: typeof o.font === 'string' && o.font.trim() ? o.font.slice(0, 100) : DEFAULT_FONT,
-    size: clamp(num(o.size, FS_DEFAULT), FS_MIN, FS_MAX), color: Object.hasOwn(COLORS, o.color) ? o.color : 'yellow',
+    size: clamp(num(o.size, FS_DEFAULT), FS_MIN, FS_MAX), color: isColor(o.color) ? o.color : 'yellow',
+    colorMode: ['order', 'random', 'fixed'].includes(o.colorMode) ? o.colorMode : 'last', fixed: isColor(o.fixed) ? o.fixed : 'yellow',
+    seq: Number.isInteger(o.seq) && o.seq >= 0 ? o.seq : 0, custom: Array.isArray(o.custom) ? o.custom.filter(c => isColor(c) && c[0] === '#').slice(0, 7) : [],
     mode: o.mode === 'board' ? 'board' : 'window'
   };
 }
@@ -180,7 +229,7 @@ function renderNote(id) {
   }
   if (!els.has(id)) build(n);
   const e = els.get(id), ta = e.querySelector('textarea');
-  e.className = `note c-${n.color}${activeId === id ? ' active' : ''}`;
+  paint(e, activeId === id ? 'note active' : 'note', n.color);
   if (ta.value !== n.text) ta.value = n.text;
   ta.style.fontSize = n.fs ? n.fs + 'px' : '';
   if (SINGLE) paintWindow();
@@ -238,7 +287,7 @@ function create({ near, x, y } = {}) {
   if (boardFull()) return;
   const now = Date.now(), base = near && shown(near);
   const p = x != null ? shown({ x, y, w: DEF_W, h: DEF_H }) : freeSpot(base ? base.x + 28 : 24, base ? base.y + 28 : 24);
-  const n = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), text: '', color: near ? near.color : settings.color, x: p.x, y: p.y, w: DEF_W, h: DEF_H, z: 0, fs: null, peeled: 0, win: null, created: now, updated: now };
+  const n = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), text: '', color: nextColor(near), x: p.x, y: p.y, w: DEF_W, h: DEF_H, z: 0, fs: null, peeled: 0, win: null, created: now, updated: now };
   if (SINGLE) n.win = { x: Math.round(screenX) + 32, y: Math.round(screenY) + 32, w: DEF_W, h: DEF_H };
   notes.set(n.id, n); save(n);
   refresh(n.id);
@@ -266,10 +315,10 @@ function remove(id, silent) {
     notes.set(id, n); save(n); refresh(id);
   } });
 }
-function setColor(id, color) {
+function setColor(id, color, done = true) {
   const n = notes.get(id); if (!n) return;
   n.color = color; save(n); refresh(id);
-  settings.color = color; saveSettings();   // 次に作る付箋も同じ色にする
+  if (done) { settings.color = color; saveSettings(); }   // 「直前と同じ色」の時に使う
 }
 /* 付箋を選んでいる時はその付箋だけ、選んでいない時は標準の文字サイズを変える。dir=0 は標準に戻す */
 function zoom(dir, id = activeId) {
@@ -289,12 +338,7 @@ function setSize(v) { settings.size = clamp(Math.round(v), FS_MIN, FS_MAX); save
 /* ---------- 付箋のメニュー ---------- */
 function openMenu(id, anchor) {
   const n = notes.get(id); menuId = id;
-  $('menu-colors').replaceChildren(...Object.entries(COLORS).map(([k, name]) => {
-    const b = el('button', 'c-' + k, n.color === k ? '✓' : '');
-    b.title = name; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n.color === k);
-    b.onclick = () => { setColor(id, k); closeMenu(); focusNote(id); };
-    return b;
-  }));
+  swatches($('menu-colors'), n.color, (c, done) => { setColor(id, c, done); if (done) { closeMenu(); focusNote(id); } });
   $('menu-size').textContent = sizeOf(n);
   menu.hidden = false;
   const a = anchor.getBoundingClientRect();
@@ -327,9 +371,10 @@ function renderList() {
   $('btn-export').disabled = !all.length;
   const keep = $('cards').scrollTop;
   $('cards').replaceChildren(...all.map(n => {
-    const c = el('article', `card c-${n.color}${openCards.has(n.id) ? ' open' : ''}`), acts = el('div', 'card-acts');
+    const c = el('article'), acts = el('div', 'card-acts');
     const act = (label, fn) => { const b = el('button', '', label); b.onclick = fn; acts.append(b); return b; };
     const text = el('div', 'card-text', n.text || '（空の付箋）');
+    paint(c, openCards.has(n.id) ? 'card open' : 'card', n.color);
     c.dataset.id = n.id;
     c.append(text, el('div', 'card-meta', n.peeled ? `${fmt(n.peeled)} に剥がした` : `貼付中・${fmt(n.updated)} 更新`), acts);
     if (n.peeled) act('貼り直す', () => restick(n.id));
@@ -415,8 +460,14 @@ $('font-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.p
 Object.assign($('size'), { min: FS_MIN, max: FS_MAX });
 $('size').onchange = e => setSize(Number(e.target.value) || FS_DEFAULT);
 $('limits').textContent = `貼れるのは${MAX_BOARD}枚、剥がした付箋は${MAX_PEELED}枚、1枚${MAX_CHARS}文字までです。内容はこのブラウザの中だけに保存し、外部には送りません。閲覧データを消すと付箋も消えます。`;
-$('btn-settings').onclick = () => { closeMenu(); fillFonts(); $('size').value = settings.size; dialog.showModal(); };
-dialog.addEventListener('close', () => document.body.append($('toasts')));
+$('btn-settings').onclick = () => { closeMenu(); fillFonts(); $('size').value = settings.size; showColorMode(); dialog.showModal(); };
+function showColorMode() {
+  $('color-mode').value = settings.colorMode;
+  $('fixed-color').hidden = settings.colorMode !== 'fixed';
+  swatches($('fixed-color'), settings.fixed, (c, done) => { settings.fixed = c; if (done) { saveSettings(); showColorMode(); } });
+}
+$('color-mode').onchange = e => { settings.colorMode = e.target.value; settings.seq = 0; saveSettings(); showColorMode(); };
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => document.body.append($('toasts')));
 $('settings-close').onclick = () => dialog.close();
 dialog.onclick = e => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } };
 
@@ -439,11 +490,13 @@ document.addEventListener('keydown', e => {
     const minus = e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-';
     const plus = !minus && (['+', '=', ';'].includes(e.key) || e.code === 'NumpadAdd');
     if (minus || plus) { e.preventDefault(); zoom(minus ? -1 : 1); }
+    /* 通常のブラウザでは Ctrl+N が予約されていて届かない。インストールしたアプリの窓だけで働く */
+    else if (e.code === 'KeyN' && !e.shiftKey) { e.preventDefault(); if (!openDialog()) create(); }
     else if (e.key === '0') { e.preventDefault(); zoom(0); }
     else if (e.key.toLowerCase() === 's' && !e.shiftKey) { e.preventDefault(); if (activeId) saveOne(activeId); else toast('保存する付箋を選んでください'); }
-  } else if (e.altKey && !e.ctrlKey && !dialog.open && e.code === 'KeyN') { e.preventDefault(); create(); }
-  else if (e.altKey && !e.ctrlKey && !dialog.open && e.code === 'KeyL') { e.preventDefault(); toggleList(); }
-  else if (e.key === 'Escape' && !dialog.open) {
+  } else if (e.altKey && !e.ctrlKey && !openDialog() && e.code === 'KeyN') { e.preventDefault(); create(); }
+  else if (e.altKey && !e.ctrlKey && !openDialog() && e.code === 'KeyL') { e.preventDefault(); toggleList(); }
+  else if (e.key === 'Escape' && !openDialog()) {
     if (menuId) { const id = menuId; closeMenu(); focusNote(id); }
     else if (!listEl.hidden && listEl.contains(document.activeElement)) toggleList(false);
   }
@@ -460,8 +513,10 @@ window.addEventListener('storage', e => {
   }
   else if (e.key.startsWith(NOTE)) {
     const id = e.key.slice(NOTE.length), n = e.newValue && parseNote(id, e.newValue);
+    const old = notes.get(id);
     if (n) notes.set(id, n); else notes.delete(id);
     refresh(id);
+    if (id === SINGLE && n) onRemoteNote(old, n);
   }
 });
 

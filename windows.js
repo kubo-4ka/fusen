@@ -88,10 +88,11 @@ function paintWindow() {
 /* 窓の移動を知らせるイベントはないので、定期的に位置を見る。
  * 開いた直後の位置を基準にし、そこから動いた時だけ保存する（開くたびに少しずつずれたり、
  * モニターを外している間に元の位置を忘れたりしないように） */
+let settle = () => {};
 function trackWindow(want) {
   const read = () => ({ x: Math.round(screenX), y: Math.round(screenY), w: innerWidth, h: innerHeight });
   const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-  let base = null;
+  let base = null, timer = 0;
   const check = () => {
     const n = notes.get(SINGLE), now = read();
     if (!base || !n || closing || now.x <= -30000 || now.w < 50 || now.h < 50) return;   // 最小化中など
@@ -102,12 +103,26 @@ function trackWindow(want) {
     n.win = { x: moved ? now.x : old.x, y: moved ? now.y : old.y, w: sized ? now.w : old.w, h: sized ? now.h : old.h };
     base = now; save(n);
   };
-  setTimeout(() => {
-    /* 枠の分だけ小さく開かれた時は、保存した大きさに合わせる */
-    if (innerWidth !== want.w || innerHeight !== want.h) window.resizeBy(want.w - innerWidth, want.h - innerHeight);
-    setTimeout(() => { base = read(); setInterval(check, 500); }, 400);
-  }, 200);
+  /* 窓を want に合わせ、落ち着いた所を新しい基準にする。
+   * 整列した直後の want は枠を含む大きさ（outer）なので、合わせた後に中身の大きさで保存し直す */
+  settle = (want, move) => {
+    base = null; clearTimeout(timer);
+    if (want.outer) window.resizeTo(want.w, want.h);
+    else if (innerWidth !== want.w || innerHeight !== want.h) window.resizeBy(want.w - innerWidth, want.h - innerHeight);
+    /* 画面の端では、大きさが決まる前に動かすと押し戻されることがあるので、少し後にも合わせる */
+    if (move || want.outer) { window.moveTo(want.x, want.y); setTimeout(() => window.moveTo(want.x, want.y), 150); }
+    timer = setTimeout(() => {
+      base = read();
+      const n = notes.get(SINGLE);
+      if (want.outer && n && !closing) { n.win = { ...base }; save(n); }
+    }, 400);
+  };
+  setTimeout(() => { settle(notes.get(SINGLE)?.win || want, false); setInterval(check, 500); }, 200);
   window.addEventListener('pagehide', check);
+}
+/* 一覧の窓で整列した時など、別の窓が位置を書き換えたら、それに合わせて動く */
+function onRemoteNote(old, n) {
+  if (n.win && JSON.stringify(old?.win) !== JSON.stringify(n.win)) settle(n.win, true);
 }
 
 /* ---------- 表示の切り替え ---------- */

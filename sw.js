@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにする。公開するファイルを変えたら VERSION を上げる。
  * Cache Storage は同じドメインの他アプリと共有なので、'fusen-v' で始まる自分のキャッシュしか触らない。 */
-const PREFIX = 'fusen-v', VERSION = '1.1.1', CACHE = PREFIX + VERSION;
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'windows.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+const PREFIX = 'fusen-v', VERSION = '1.2.0', CACHE = PREFIX + VERSION;
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'windows.js', 'arrange.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
