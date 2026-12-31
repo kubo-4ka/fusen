@@ -35,14 +35,22 @@ async function openNote(id) {
 /* 貼ってある付箋のうち、開いていないものをすべて開く。ポップアップの許可がないと途中で止まる */
 async function openAll() {
   const opened = await openIds();
+  let count = 0;
   for (const n of onBoard().sort((a, b) => a.z - b.z || a.created - b.created)) {
-    if (!opened.has(n.id) && !popup(n)) return showUnopened();
+    if (opened.has(n.id)) continue;
+    if (!popup(n)) { showUnopened(); return 0; }
+    count++;
   }
   $('blocked').hidden = true;
+  return count;   // 新しく開いた枚数（途中で止められたら 0）
 }
 /* 付箋の窓をすべて閉じる（剥がさない）。一覧を開き直した後などで窓を直接つかめない分は、合図を送って自分で閉じてもらう */
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel(PREFIX + 'windows') : null;
-if (channel && SINGLE) channel.onmessage = e => { if (e.data === 'close') window.close(); };
+if (channel && SINGLE) channel.onmessage = e => {
+  if (e.data === 'close') window.close();
+  else if (e.data === 'main-closed') onMainClosed();
+  else if (e.data === 'main-open' || e.data === 'keep') $('ask-close').hidden = true;
+};
 async function closeAll() {
   const n = (await openIds()).size;
   if (!n) return toast('開いている付箋の窓はありません');
@@ -66,13 +74,51 @@ const MAIN = PREFIX + 'main';
 function openMain() {
   const w = window.open('', MAIN, 'popup,width=640,height=600');
   if (!w) return toast('一覧の窓を開けませんでした。ポップアップを許可してください', { error: true });
-  try { if (w.location.href === 'about:blank') w.location.replace(new URL('index.html', location.href).href); } catch { /* ファイルを直接開いた時は中を見られないが、一覧は表示されている */ }
+  try { if (w.location.href === 'about:blank') w.location.replace(new URL('index.html?list', location.href).href); } catch { /* ファイルを直接開いた時は中を見られないが、一覧は表示されている */ }
   w.focus();
 }
 function closeSelf(msg) {
   closing = true;
   window.close();
   setTimeout(() => { document.body.replaceChildren(el('p', 'none', msg + '。この窓は閉じてください。')); }, 300);
+}
+
+/* ---------- 一覧の窓の開閉 ----------
+ * 窓を閉じる瞬間に独自の質問は出せないので、一覧が閉じたことを付箋の窓へ知らせ、付箋の窓の側で聞く */
+let hiding = false;
+function startMainWindow() {
+  window.name = MAIN;
+  navigator.locks?.request(MAIN, { mode: 'shared' }, () => new Promise(() => {})).catch(() => { /* 使えない環境 */ });
+  channel?.postMessage('main-open');
+  window.addEventListener('pagehide', () => { if (windowMode() && !hiding) channel?.postMessage('main-closed'); });
+}
+async function onMainClosed() {
+  if (settings.onClose === 'keep') return;
+  /* 再読み込みでも同じ合図が来るので、少し待って一覧が戻っていなければ閉じられたとみなす */
+  await new Promise(r => setTimeout(r, 1500));
+  try { if ((await navigator.locks.query()).held.some(l => l.name === MAIN)) return; } catch { /* 使えない環境 */ }
+  if (settings.onClose === 'close') return window.close();
+  $('ask-close').hidden = false;
+  setTimeout(() => { $('ask-close').hidden = true; }, 20000);
+}
+$('ask-close-yes').onclick = () => { channel?.postMessage('close'); window.close(); };
+$('ask-close-no').onclick = () => { channel?.postMessage('keep'); $('ask-close').hidden = true; };
+
+/* 「起動した時に一覧を表示する」を外している時は、付箋を並べ終えたら一覧を閉じる。
+ * 閉じないのは：付箋から一覧を呼び出した時、付箋を開けなかった時、もう全部開いていた時（一覧を見たくて起動したとみなす）、
+ * 再読み込みした時、アプリではなく普通のタブで開いている時 */
+async function startWindows() {
+  const count = await openAll();
+  const wanted = settings.startList || new URLSearchParams(location.search).has('list') || matchMedia('(display-mode: browser)').matches
+    || performance.getEntriesByType('navigation')[0]?.type !== 'navigate';
+  if (wanted || !count) return;
+  try {
+    for (let i = 0; i < 40; i++) {
+      const held = new Set((await navigator.locks.query()).held.map(l => l.name));
+      if (onBoard().every(n => held.has(lockName(n.id)))) { hiding = true; window.close(); setTimeout(() => { hiding = false; }, 1000); return; }
+      await new Promise(r => setTimeout(r, 250));
+    }
+  } catch { /* 開いたことを確かめられない時は、一覧を残す */ }
 }
 
 /* ---------- 付箋の窓の中 ---------- */
@@ -164,4 +210,4 @@ $('btn-screens').onclick = async () => {
 };
 
 if (SINGLE) startNoteWindow();
-else { window.name = MAIN; applyMode(); if (windowMode()) openAll(); }
+else { startMainWindow(); applyMode(); if (windowMode()) startWindows(); }

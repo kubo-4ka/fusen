@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const board = $('board'), listEl = $('list'), menu = $('menu'), dialog = $('settings');
 const notes = new Map();   // id → 付箋
 const els = new Map();     // id → 貼ってある付箋の要素
-let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', colorMode: 'last', fixed: 'yellow', seq: 0, custom: [], mode: 'window' };
+let settings = { font: DEFAULT_FONT, size: FS_DEFAULT, color: 'yellow', colorMode: 'last', fixed: 'yellow', seq: 0, custom: [], onClose: 'ask', startList: true, mode: 'window' };
 const windowMode = () => !PHONE && settings.mode === 'window';
 let activeId = null, menuId = null, filter = 'all';
 const openCards = new Set();
@@ -123,6 +123,7 @@ function parseSettings(raw) {
     size: clamp(num(o.size, FS_DEFAULT), FS_MIN, FS_MAX), color: isColor(o.color) ? o.color : 'yellow',
     colorMode: ['order', 'random', 'fixed'].includes(o.colorMode) ? o.colorMode : 'last', fixed: isColor(o.fixed) ? o.fixed : 'yellow',
     seq: Number.isInteger(o.seq) && o.seq >= 0 ? o.seq : 0, custom: Array.isArray(o.custom) ? o.custom.filter(c => isColor(c) && c[0] === '#').slice(0, 7) : [],
+    onClose: ['keep', 'close'].includes(o.onClose) ? o.onClose : 'ask', startList: o.startList !== false,
     mode: o.mode === 'board' ? 'board' : 'window'
   };
 }
@@ -167,7 +168,9 @@ function build(n) {
   grip.setAttribute('aria-label', '付箋の移動。矢印キーで移動、Shift+矢印キーで大きさを変更');
   const more = btn('⋯', '色・文字サイズ・保存', () => menuId === n.id ? closeMenu() : openMenu(n.id, more));
   more.dataset.menu = '1';
-  head.append(btn('＋', '新しい付箋', () => create({ near: notes.get(n.id) })), grip, more, btn(SINGLE ? '剥がす' : '×', '剥がす（一覧に残ります）', () => peel(n.id)));
+  const add = btn('＋', '新しい付箋', () => create({ near: notes.get(n.id) }));
+  add.dataset.new = '1';
+  head.append(add, grip, more, btn(SINGLE ? '剥がす' : '×', '剥がす（一覧に残ります）', () => peel(n.id)));
   if (SINGLE) { grip.removeAttribute('tabindex'); grip.removeAttribute('role'); grip.removeAttribute('aria-label'); more.before(btn('≡', '一覧（Alt+L）', openMain)); }
   ta.maxLength = MAX_CHARS; ta.spellcheck = false; ta.setAttribute('aria-label', '付箋の内容');
   /* textarea なので、貼り付けた文字の装飾は必ず落ちて文字だけになる */
@@ -239,10 +242,17 @@ function renderNote(id) {
 function stack() {
   onBoard().sort((a, b) => a.z - b.z || a.created - b.created).forEach((n, i) => { const e = els.get(n.id); if (e) e.style.zIndex = i + 1; });
 }
+const FULL_TEXT = `貼れるのは${MAX_BOARD}枚までです。使わない付箋を剥がしてください`;
 function renderStatus() {
   const b = onBoard().length;
   $('count').textContent = `${b} / ${MAX_BOARD} 枚`;
   $('empty').hidden = b > 0;
+  /* 上限まで貼っている間は、新しい付箋のボタンを押せなくする */
+  const full = b >= MAX_BOARD;
+  for (const x of document.querySelectorAll('[data-new]')) {
+    x.dataset.title ??= x.title;
+    x.disabled = full; x.title = full ? FULL_TEXT : x.dataset.title;
+  }
 }
 function renderAll() {
   for (const id of new Set([...els.keys(), ...notes.keys()])) renderNote(id);
@@ -269,7 +279,7 @@ function focusNote(id) {
 /* ---------- 付箋の操作 ---------- */
 function boardFull() {
   if (onBoard().length < MAX_BOARD) return false;
-  toast(`貼れるのは${MAX_BOARD}枚までです。使わない付箋を剥がしてください`, { error: true });
+  toast(FULL_TEXT, { error: true });
   return true;
 }
 function freeSpot(x, y) {
@@ -377,7 +387,10 @@ function renderList() {
     paint(c, openCards.has(n.id) ? 'card open' : 'card', n.color);
     c.dataset.id = n.id;
     c.append(text, el('div', 'card-meta', n.peeled ? `${fmt(n.peeled)} に剥がした` : `貼付中・${fmt(n.updated)} 更新`), acts);
-    if (n.peeled) act('貼り直す', () => restick(n.id));
+    if (n.peeled) {
+      const b = act('貼り直す', () => restick(n.id));
+      if (onBoard().length >= MAX_BOARD) { b.disabled = true; b.title = FULL_TEXT; }
+    }
     else act(windowMode() ? '窓を開く' : 'この付箋へ', () => { if (matchMedia('(max-width: 640px)').matches) toggleList(false); focusNote(n.id); });
     if (n.text.split('\n').length > 6 || n.text.length > 120) {
       const b = act(openCards.has(n.id) ? 'たたむ' : '全文', () => {
@@ -460,12 +473,16 @@ $('font-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.p
 Object.assign($('size'), { min: FS_MIN, max: FS_MAX });
 $('size').onchange = e => setSize(Number(e.target.value) || FS_DEFAULT);
 $('limits').textContent = `貼れるのは${MAX_BOARD}枚、剥がした付箋は${MAX_PEELED}枚、1枚${MAX_CHARS}文字までです。内容はこのブラウザの中だけに保存し、外部には送りません。閲覧データを消すと付箋も消えます。`;
-$('btn-settings').onclick = () => { closeMenu(); fillFonts(); $('size').value = settings.size; showColorMode(); dialog.showModal(); };
+$('btn-settings').onclick = () => { closeMenu(); fillFonts(); $('size').value = settings.size; showColorMode();
+  $('on-close').value = settings.onClose; $('start-list').checked = settings.startList;
+  dialog.showModal(); };
 function showColorMode() {
   $('color-mode').value = settings.colorMode;
   $('fixed-color').hidden = settings.colorMode !== 'fixed';
   swatches($('fixed-color'), settings.fixed, (c, done) => { settings.fixed = c; if (done) { saveSettings(); showColorMode(); } });
 }
+$('on-close').onchange = e => { settings.onClose = e.target.value; saveSettings(); };
+$('start-list').onchange = e => { settings.startList = e.target.checked; saveSettings(); };
 $('color-mode').onchange = e => { settings.colorMode = e.target.value; settings.seq = 0; saveSettings(); showColorMode(); };
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => document.body.append($('toasts')));
 $('settings-close').onclick = () => dialog.close();

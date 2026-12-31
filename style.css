@@ -143,7 +143,6 @@ dialog select { width: 100%; }
 #arr-box .cell { position: absolute; padding: 0; border: 1px dashed var(--sub); border-radius: 0; background: none; }
 #arr-box .cell[aria-pressed=true] { background: #3a8ee055; }
 .actions { margin-top: 10px; }
-.actions button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 640px) { #bar { flex-wrap: wrap; } #arr-notes { height: 150px; } }
 
 /* 色の管理 */
@@ -161,3 +160,18 @@ button.danger { background: #a4262c; border-color: #a4262c; color: #fff; }
 
 /* 一覧の窓では、下のボタンに通知が重ならないようにする */
 .win > #toasts { bottom: 104px; }
+
+/* 押せないボタン */
+button:disabled, .note .note-head button:disabled { opacity: .4; cursor: not-allowed; }
+button:disabled:hover { border-color: var(--line); background-color: inherit; }
+button.primary:disabled:hover { background: var(--accent); border-color: var(--accent); }
+
+/* 設定・一覧を閉じた時の確認 */
+dialog h3 { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; }
+#arrange h3 { padding: 0; border: 0; }
+.check { cursor: pointer; }
+dialog .hint { margin: 2px 0 0; }
+#screens { margin-top: 12px; }
+#limits { margin-top: 14px; }
+#ask-close { position: fixed; inset: auto 0 0; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 10px; background: var(--card); color: var(--text); border-top: 1px solid var(--line); box-shadow: 0 -3px 12px #0004; }
+#ask-close span { flex: 1 1 200px; }
