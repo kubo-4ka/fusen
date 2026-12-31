@@ -48,14 +48,14 @@ async function showUnopened() {
 /* 開いた窓がロックを取るまで少し待ってから、案内の枚数を数え直す */
 function checkUnopened() { if (!$('blocked').hidden) setTimeout(() => { if (!$('blocked').hidden) showUnopened(); }, 1500); }
 
+/* 一覧の窓を前面に出す。opener.focus() では最小化した窓が戻らないため、名前で呼び出す。
+ * 一覧が閉じられているか、呼び出せない関係にある時は、空の窓が開くのでそこに一覧を表示する */
+const MAIN = PREFIX + 'main';
 function openMain() {
-  /* 付箋から付箋を作った時は、開いた元をたどって一覧の窓を探す */
-  try {
-    let o = window.opener;
-    while (o && !o.closed && new URL(o.location.href).searchParams.has('note')) o = o.opener;
-    if (o && !o.closed) return o.focus();
-  } catch { /* 別のページに移っている */ }
-  if (!window.open('index.html', PREFIX + 'main', 'popup,width=640,height=600')) toast('一覧の窓を開けませんでした。ポップアップを許可してください', { error: true });
+  const w = window.open('', MAIN, 'popup,width=640,height=600');
+  if (!w) return toast('一覧の窓を開けませんでした。ポップアップを許可してください', { error: true });
+  try { if (w.location.href === 'about:blank') w.location.replace(new URL('index.html', location.href).href); } catch { /* ファイルを直接開いた時は中を見られないが、一覧は表示されている */ }
+  w.focus();
 }
 function closeSelf(msg) {
   closing = true;
@@ -151,4 +151,4 @@ $('btn-screens').onclick = async () => {
 };
 
 if (SINGLE) startNoteWindow();
-else { applyMode(); if (windowMode()) openAll(); }
+else { window.name = MAIN; applyMode(); if (windowMode()) openAll(); }

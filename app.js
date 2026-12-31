@@ -235,7 +235,7 @@ function renderNote(id) {
   if (SINGLE) paintWindow();
   place(n);
 }
-/* 重なり順は z の小さい順に 1, 2, 3… と振り直す（メニューや一覧より上に出ないように） */
+/* 重なり順は z の小さい順に 1, 2, 3… と振り直す */
 function stack() {
   onBoard().sort((a, b) => a.z - b.z || a.created - b.created).forEach((n, i) => { const e = els.get(n.id); if (e) e.style.zIndex = i + 1; });
 }

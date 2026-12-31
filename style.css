@@ -23,7 +23,8 @@ input, select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 
 #count { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .gap { flex: 1; }
 #stage { flex: 1; min-height: 0; display: flex; position: relative; }
-#board { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+/* isolation：付箋の重なり順（最大50）をボードの中に閉じ込め、メニューや通知より上に出ないようにする */
+#board { flex: 1; min-width: 0; position: relative; overflow: hidden; isolation: isolate; }
 #empty { position: absolute; inset: 0; margin: auto; height: 3em; padding: 0 20px; text-align: center; color: var(--sub); pointer-events: none; }
 
 /* 色（付箋と一覧のカードで共通） */
