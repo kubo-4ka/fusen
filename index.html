@@ -45,7 +45,7 @@
       <button data-filter="peeled" aria-pressed="false">剥がした</button>
     </div>
     <div id="cards"></div>
-    <div class="list-foot"><button id="btn-open-all">すべての付箋を開く</button><button id="btn-export">表示中をまとめてtxt保存</button></div>
+    <div class="list-foot"><button id="btn-open-all">すべての窓を開く</button><button id="btn-close-all" title="付箋の窓をすべて閉じます。剥がさないので、また開けます">すべての窓を閉じる</button><button id="btn-colors">色の管理</button><button id="btn-export">表示中をまとめてtxt保存</button></div>
   </aside>
 </div>
 
@@ -106,9 +106,17 @@
   <div class="actions"><button id="arr-undo">前の整列を元に戻す</button> <button id="arr-close">閉じる</button> <button id="arr-go" class="primary"></button></div>
 </dialog>
 
+<dialog id="colors" aria-labelledby="colors-title">
+  <h2 id="colors-title">色の管理</h2>
+  <p class="hint">同じ色の付箋を、剥がしたものも含めてまとめて変更・削除します。</p>
+  <div id="color-rows"></div>
+  <div class="actions"><button id="colors-close" class="primary">閉じる</button></div>
+</dialog>
+
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 <script src="windows.js"></script>
 <script src="arrange.js"></script>
+<script src="colors.js"></script>
 </body>
 </html>

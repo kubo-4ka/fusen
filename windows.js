@@ -40,6 +40,18 @@ async function openAll() {
   }
   $('blocked').hidden = true;
 }
+/* 付箋の窓をすべて閉じる（剥がさない）。一覧を開き直した後などで窓を直接つかめない分は、合図を送って自分で閉じてもらう */
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel(PREFIX + 'windows') : null;
+if (channel && SINGLE) channel.onmessage = e => { if (e.data === 'close') window.close(); };
+async function closeAll() {
+  const n = (await openIds()).size;
+  if (!n) return toast('開いている付箋の窓はありません');
+  channel?.postMessage('close');
+  for (const w of handles.values()) if (!w.closed) w.close();
+  handles.clear();
+  $('blocked').hidden = true;
+  toast(`${n}枚の窓を閉じました。付箋は貼ったままです`, { action: '開き直す', run: openAll });
+}
 async function showUnopened() {
   const opened = await openIds(), rest = onBoard().filter(n => !opened.has(n.id)).length;
   $('blocked').hidden = !rest || !windowMode();
@@ -143,6 +155,7 @@ $('btn-mode').onclick = () => {
 };
 $('btn-mode').hidden = PHONE;
 $('btn-open-all').onclick = openAll;
+$('btn-close-all').onclick = closeAll;
 $('blocked-open').onclick = openAll;
 $('screens').hidden = !('getScreenDetails' in window);
 $('btn-screens').onclick = async () => {

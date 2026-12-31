@@ -52,8 +52,8 @@ input, select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 
 
 #list { width: 330px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
 .list-head, .filters, .list-foot { display: flex; gap: 6px; padding: 8px 10px 0; }
-.list-foot { padding: 8px 10px; border-top: 1px solid var(--line); }
-#search, .filters button, .list-foot button { flex: 1; }
+.list-foot { flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--line); }
+#search, .filters button, .list-foot button { flex: 1 1 auto; }
 .filters button { padding: 3px 4px; }
 .filters [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 #cards { flex: 1; overflow-y: auto; padding: 10px; }
@@ -73,7 +73,7 @@ input, select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 
 #blocked p { flex: 1; margin: 0; }
 #blocked button { flex: none; background: #fff; border-color: #999; }
 .win #board, .win #btn-list, .win #list-close { display: none; }
-body:not(.win) #btn-open-all { display: none; }
+body:not(.win) :is(#btn-open-all, #btn-close-all) { display: none; }
 .win #list { position: static; width: 100%; border: 0; }
 .win #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; align-content: start; }
 .win .card { margin: 0; }
@@ -145,3 +145,19 @@ dialog select { width: 100%; }
 .actions { margin-top: 10px; }
 .actions button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 640px) { #bar { flex-wrap: wrap; } #arr-notes { height: 150px; } }
+
+/* 色の管理 */
+#colors { width: min(520px, calc(100vw - 24px)); }
+#color-rows { max-height: 60vh; overflow-y: auto; }
+.color-row { padding: 6px 2px; border-bottom: 1px solid var(--line); }
+.color-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip { flex: none; min-width: 58px; padding: 6px 8px; text-align: center; background: var(--body); color: var(--ink, #1b1b1b); border-top: 5px solid var(--head); border-radius: 3px; }
+.color-text { flex: 1; min-width: 130px; display: flex; flex-direction: column; line-height: 1.3; }
+.color-text small { color: var(--sub); }
+.color-row .hint { margin: 8px 0 4px; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.ask span { flex: 1 1 200px; }
+button.danger { background: #a4262c; border-color: #a4262c; color: #fff; }
+
+/* 一覧の窓では、下のボタンに通知が重ならないようにする */
+.win > #toasts { bottom: 104px; }
